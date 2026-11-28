@@ -291,7 +291,6 @@ A aplicação é distribuída como está: `index.html` e `static/` são servidos
 - O WebMCP ainda é experimental e só funciona em versões recentes do Chrome com o recurso ativado; a loja funciona normalmente sem ele.
 - O controle de concorrência usa um mutex dentro do processo do Node. Com mais de uma instância do servidor seria preciso trocar por transações do MongoDB (exigem replica set).
 - O pagamento é simulado: nenhum cartão é cobrado de verdade, e só o vencimento é verificado.
-- Os testes foram executados contra o FerretDB, não contra um `mongod` real (ver a seção 5).
 - A SPA não funciona aberta como arquivo (`file://`); é preciso usar `npm start`.
 
 ## 8. Comentários
