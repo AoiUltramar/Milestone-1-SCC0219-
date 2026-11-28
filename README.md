@@ -232,15 +232,17 @@ Os testes de navegador preparam situações que a tela não consegue criar sozin
 
 ## 5. Resultados dos Testes
 
-Última execução: **140 testes, 140 aprovados** (45 de API, 46 no computador, 9 no celular e 40 no WebMCP real com o Chrome 153). A suíte completa foi executada duas vezes seguidas sem falhas intermitentes.
+Última execução (27/11/2026): **142 testes, 142 aprovados** (46 de API, 47 no computador, 9 no celular e 40 no WebMCP real), contra o **MongoDB 8.0.4** de verdade, com Node.js 24, Playwright 1.56.1 e Chromium 148 (WebMCP). Os testes que já tinham falhado de forma intermitente foram repetidos 20 vezes seguidas sem falhas.
 
-> **Importante:** neste ambiente de desenvolvimento não havia um `mongod` instalado, então os testes rodaram contra o [FerretDB](https://www.ferretdb.com/) (um servidor compatível com o protocolo do MongoDB, com SQLite por baixo). O código usa só operações comuns do driver oficial do MongoDB. Antes da entrega a suíte também deve ser rodada com o MongoDB real (`npm test` com o `mongod` ligado).
+Além da suíte automática, a loja foi testada à mão: instalação limpa (`npm ci` + `npm start`), entradas inválidas e abusivas na API (tipos errados, JSON quebrado, corpo grande demais, cliente tentando virar admin ou mexer na conta de outro, pagamento clicado duas vezes, cancelamento e teste grátis pedidos várias vezes ao mesmo tempo), tentativas de injetar HTML/JavaScript em todos os campos de texto (nenhum script executou), redirecionamento para outro site pelo `?next=` do login (bloqueado) e uma verificação de acessibilidade com o axe-core (WCAG 2.1 A/AA), que só apontou um aviso moderado (um `<aside>` dentro de outra região).
 
 Problemas encontrados pelos testes e corrigidos nesta versão:
 
 - Várias requisições simultâneas de um visitante novo (por exemplo, um agente chamando `add_to_cart` em paralelo) criavam uma sessão diferente cada uma e só a última valia. Agora `GET /api/auth/me`, que a página chama ao carregar, já cria a sessão do visitante.
 - O Chrome mais novo exige que os argumentos das ferramentas WebMCP sejam uma string JSON; os testes foram ajustados.
 - `set_stock` olhava uma cópia guardada do usuário; agora confere de novo no servidor antes de agir, para valer mesmo que o admin tenha saído em outra aba.
+- O cabeçalho mostrava o link "Sign in" duas vezes para visitantes, e também ao lado de "Sign out" para quem estava logado (o link fixo do `index.html` nunca era removido). Isso também fazia um teste falhar de vez em quando.
+- Três entradas malformadas derrubavam a requisição com erro 500: um cookie de sessão que não pode ser decodificado (com ele, **todas** as chamadas à API falhavam), um endereço com `%` inválido (`/api/products/%E0`) e um login enviado como objeto em vez de texto. Agora o cookie é ignorado (a pessoa vira visitante) e os outros dois respondem 400.
 
 Problemas das versões anteriores que continuam cobertos por testes: quem estava logado com o papel errado ficava indo e voltando entre a página e o login; o navegador não valida argumentos de ferramentas WebMCP; produto excluído deixava uma linha invisível no carrinho; o carrinho do visitante podia passar do estoque ao entrar; a VM de um teste grátis nunca voltava ao estoque.
 
@@ -291,7 +293,7 @@ A aplicação é distribuída como está: `index.html` e `static/` são servidos
 - O WebMCP ainda é experimental e só funciona em versões recentes do Chrome com o recurso ativado; a loja funciona normalmente sem ele.
 - O controle de concorrência usa um mutex dentro do processo do Node. Com mais de uma instância do servidor seria preciso trocar por transações do MongoDB (exigem replica set).
 - O pagamento é simulado: nenhum cartão é cobrado de verdade, e só o vencimento é verificado.
-- Os testes foram executados contra o FerretDB, não contra um `mongod` real (ver a seção 5).
+- O limite de tentativas de login conta por conta, não por pessoa: 8 senhas erradas para `admin` em um minuto, digitadas por qualquer um, bloqueiam também o administrador de verdade até o minuto acabar.
 - A SPA não funciona aberta como arquivo (`file://`); é preciso usar `npm start`.
 
 ## 8. Comentários
