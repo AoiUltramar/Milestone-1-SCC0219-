@@ -31,7 +31,7 @@ Cache & Carry é uma loja online, feita para pessoas, que vende máquinas virtua
 
 **Requisitos adicionados pelo grupo**
 
-11. **Teste grátis de VM (nossa funcionalidade).** Cada conta pode iniciar um teste gratuito de 14 dias de uma VM Standard (2 vCPU, 4 GB RAM, 80 GB SSD), sem cartão de crédito. O cliente escolhe o sistema operacional, o data center, o nome do servidor e, opcionalmente, uma chave SSH. Ao fim dos 14 dias a VM é pausada e os arquivos ficam guardados por mais 7 dias; o cliente pode fazer upgrade para o plano pago a qualquer momento. Cada teste ativo consome uma unidade do estoque da VM Standard.
+11. **Teste grátis de VM (nossa funcionalidade).** Cada conta pode iniciar um teste gratuito de 14 dias de uma VM Standard (2 vCPU, 4 GB RAM, 80 GB SSD), sem cartão de crédito. O cliente escolhe o sistema operacional, o data center, o nome do servidor e, opcionalmente, uma chave SSH. Cada teste ativo reserva o espaço de uma VM Standard num servidor físico do data center escolhido; ao fim dos 14 dias o teste termina e esse espaço volta a ficar disponível. O cliente pode contratar o plano pago a qualquer momento. (As VMs da loja são simuladas: a pausa da VM e os 7 dias em que os arquivos ficariam guardados são só informados na tela do teste.)
 12. Os clientes são pessoas: nome, e-mail, telefone e endereço de cobrança.
 13. Os produtos ficam em categorias: Máquinas virtuais, VPN e Add-ons (IP dedicado, backups, armazenamento extra).
 14. Não é possível comprar mais do que existe em estoque (vagas disponíveis por data center). Produtos sem estoque aparecem como "Sold out".
@@ -85,7 +85,7 @@ Regras de venda, como pede o enunciado: não dá para colocar no carrinho mais d
 
 ### Telas (rotas da SPA)
 
-Uma só página (`index.html`) com cabeçalho e rodapé fixos; o roteador ([`static/js/router.js`](static/js/router.js)) troca o conteúdo de `<main>` com fragmentos de [`static/views/`](static/views) e o script de cada tela. As URLs são limpas e o servidor devolve `index.html` para qualquer endereço que não seja `/api`, então recarregar ou abrir um link direto funciona. A cada troca de tela o foco vai para o título (acessibilidade) e os eventos da tela anterior são desligados.
+Uma só página (`index.html`) com cabeçalho e rodapé fixos; o roteador ([`static/js/router.js`](static/js/router.js)) troca o conteúdo de `<main>` com fragmentos de [`static/views/`](static/views) e o script de cada tela. As URLs são limpas e o servidor devolve `index.html` para qualquer endereço sem extensão fora de `/api`, `/static` e `/shared`, então recarregar ou abrir um link direto funciona. A cada troca de tela o foco vai para o título (acessibilidade) e os eventos da tela anterior são desligados.
 
 | ID | Tela | Rota | Quem acessa |
 |----|------|------|-------------|
@@ -97,7 +97,7 @@ Uma só página (`index.html`) com cabeçalho e rodapé fixos; o roteador ([`sta
 | M3 | Carrinho e pagamento | `/cart` | todos (pagar: cliente) |
 | M4 | Sobre nós | `/about` | todos |
 | M6 | Minha conta | `/account` | cliente |
-| M7 | Teste grátis de VM | `/trial` | cliente |
+| M7 | Teste grátis de VM | `/trial` | todos (iniciar o teste: cliente) |
 | M8 | Admin: produtos | `/admin/products` | administrador |
 | M9 | Admin: usuários | `/admin/users` | administrador |
 | M10 | Admin: painel (vendas, infraestrutura) | `/admin/dashboard` | administrador |
@@ -117,7 +117,7 @@ flowchart TD
     C -->|Testar grátis| M7
     M3 -->|Pagar sem conta| M2
     M2 -->|volta para onde estava| M3
-    M3 -->|Pagar| M6
+    M3 -->|Pagar, depois o link da confirmação| M6
     M2 -->|cadastro novo| M7
     M7 -->|Iniciar teste| M6["M6 Minha conta"]
     M2 -->|cliente| M6
@@ -146,8 +146,8 @@ Todas as respostas são JSON. Erros têm a forma `{"error": "mensagem"}` com o c
 | `PATCH/DELETE /api/cart/items/:key` | Muda quantidade ou prazo · remove a linha | todos |
 | `POST /api/orders` | Paga o carrinho com `{card}` | cliente |
 | `GET /api/orders` | Pedidos do cliente (admin: todos) | cliente, admin |
-| `GET/POST /api/trials` | Teste grátis (um por conta) | cliente |
-| `GET /api/subscriptions` · `PATCH /api/subscriptions/:id` | Assinaturas · cancelar `{status:"cancelled"}` com reembolso proporcional | cliente, admin |
+| `GET /api/trials` · `POST /api/trials` | Ver o teste grátis (admin: todos) · iniciar (um por conta) | ver: cliente, admin · iniciar: cliente |
+| `GET /api/subscriptions` · `PATCH /api/subscriptions/:id` | Assinaturas (admin: todas) · cancelar `{status:"cancelled"}` com reembolso proporcional | ver: cliente, admin · cancelar: só o cliente dono |
 | `GET/POST /api/servers` | Servidores físicos e uso · cadastrar servidor | admin |
 | `POST /api/test/reset` · `POST /api/test/expire` | Só existem com `CC_TEST=1` (usadas pelos testes) | — |
 
@@ -158,8 +158,8 @@ Todas as respostas são JSON. Erros têm a forma `{"error": "mensagem"}` com o c
 - **sessions:** id, id do usuário (ou `null` para visitante), validade.
 - **carts:** dono (id do cliente ou `guest:<sessão>`), itens com produto, quantidade, opções e prazo.
 - **orders:** id, cliente, data, itens (nome, preço, quantidade e opções no momento da compra), total, últimos 4 dígitos do cartão. Só os 4 últimos dígitos são guardados.
-- **subscriptions:** id, cliente, produto, quantidade, prazo, início e fim, situação (`active`, `cancelled`, `expired`), alocação nos servidores.
-- **trials:** id, cliente, sistema operacional, data center, nome do servidor, chave SSH, início, fim, alocação.
+- **subscriptions:** id, cliente, pedido, produto, quantidade, prazo, início e fim, situação (`active`, `cancelled`, `expired`), valor pago, reembolso e data do cancelamento, alocação nos servidores.
+- **trials:** id, cliente, sistema operacional, data center, nome do servidor, chave SSH, início, fim, alocação e se o espaço já foi liberado (`released`).
 - **servers:** id, data center, CPU, RAM, disco e GPU.
 - **meta:** marcador de que o banco já foi populado.
 
@@ -209,6 +209,7 @@ static/
   js/catalog.js, cart-page.js, login.js, account.js, trial.js, admin-*.js   uma por tela (Views.<nome>)
   js/webmcp.js          ferramentas para agentes de IA
 tests/                  testes automáticos (Playwright)
+html/, docs/mockups/    telas das etapas anteriores (páginas HTML e imagens dos mockups), guardadas como histórico; a loja não usa esses arquivos
 ```
 
 - Cada tela é uma função `Views.<nome> = async ({signal, query}) => {...}`. Os eventos de `document` usam `{signal}`: ao sair da tela o roteador aborta o sinal e tudo é desligado sozinho.
@@ -223,8 +224,8 @@ Os testes são automáticos, escritos com [Playwright](https://playwright.dev/),
 
 | Projeto | Arquivos | O que é testado |
 |---|---|---|
-| `api` | `api.spec.js` | A API REST direta, sem navegador. A1 catálogo; A2 contas e papéis (401/403, e-mail repetido, limite de tentativas, senha atual); A3 carrinho; A4 pagamento (cartão vencido, estoque que acabou, pagamentos simultâneos não passam do estoque); A5 capacidade das VMs por data center; A6 teste grátis; A7 assinaturas (expiração, cancelamento e reembolso, exclusões bloqueadas); A8 gestão de produtos; A9 robustez (JSON malformado, cookie HttpOnly, sessão nova a cada login, cookie forjado, logout) |
-| `desktop` | `store.spec.js`, `subscriptions.spec.js`, `infrastructure.spec.js` | Fluxos completos no navegador: T1 catálogo; T2 busca; T3 contas e proteção de telas (sem ficar indo e voltando entre páginas); T4 carrinho (inclusive do visitante para a conta); T5 pagamento; T6 admin de produtos; T7 admin de usuários; T8 teste grátis; T10 regressões; assinaturas e painel; botões desativados quando não há capacidade |
+| `api` | `api.spec.js` | A API REST direta, sem navegador. A1 catálogo; A2 contas e papéis (401/403, e-mail repetido, limite de tentativas, senha atual); A3 carrinho; A4 pagamento (cartão vencido, estoque que acabou, pagamentos simultâneos não passam do estoque); A5 capacidade das VMs por data center; A6 teste grátis; A7 assinaturas (expiração, cancelamento e reembolso, exclusões bloqueadas); A8 gestão de produtos; A9 robustez (JSON malformado, cookie, endereço ou login malformados respondem 4xx e nunca 500, cookie HttpOnly, sessão nova a cada login, cookie forjado, logout) |
+| `desktop` | `store.spec.js`, `subscriptions.spec.js`, `infrastructure.spec.js` | Fluxos completos no navegador: T1 catálogo; T2 busca; T3 contas e proteção de telas (sem ficar indo e voltando entre páginas); T4 carrinho (inclusive do visitante para a conta); T5 pagamento; T6 admin de produtos; T7 admin de usuários; T8 teste grátis; T9 ferramentas WebMCP com um `document.modelContext` simulado (o real é testado no projeto `webmcp`); T10 regressões (inclusive o cabeçalho com um só "Sign in"); assinaturas e painel; botões desativados quando não há capacidade |
 | `phone` | `responsive.spec.js` | Cada tela cabe numa tela de celular (Pixel 7) sem rolagem lateral e sem erros de JavaScript; comprar funciona no celular |
 | `webmcp` | `webmcp.spec.js` | WebMCP **real** do Chrome: ferramentas registradas em todas as telas; schemas iguais às opções da página; não existe ferramenta de pagar; `set_stock` só para admin e some ao sair; busca com filtros; argumentos inválidos recusados com uma frase; limites de estoque; chamadas em paralelo não perdem itens nem passam do estoque; `go_to_checkout` para cliente, visitante e admin |
 
